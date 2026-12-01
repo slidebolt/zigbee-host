@@ -63,6 +63,21 @@ export interface DeviceNetworkObservation {
   lastOutboundSuccessAt?: string;
   lastFailure?: DeviceReachability["lastFailure"];
   topologyError?: string;
+  /** This router's own neighbor table (ZDO LQI table) from the last topology scan. */
+  neighbors?: NetworkNeighbor[];
+  neighborsObservedAt?: string;
+  /** Why the last neighbor-table request to this router failed; cleared when one succeeds. */
+  neighborTableError?: string;
+}
+
+export interface NetworkNeighbor {
+  /** IEEE address, or the 16-bit address as 0xNNNN when the neighbor is not a known device. */
+  id: string;
+  address: number;
+  deviceType: "coordinator" | "router" | "end_device" | "unknown";
+  relationship: "parent" | "child" | "sibling" | "none" | "previous_child" | "unknown";
+  linkQuality: number;
+  depth: number;
 }
 
 export interface ExposedProperty {

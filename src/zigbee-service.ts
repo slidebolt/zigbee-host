@@ -5,7 +5,7 @@ import type {CoordinatorConnection, CoordinatorEvent} from "./coordinator-connec
 import {flattenExposes} from "./device-utils.js";
 import {StateStore, type DeviceState, type DeviceStateSnapshot} from "./state-store.js";
 import {ReachabilityTracker} from "./reachability.js";
-import {NetworkObservationStore} from "./network-observations.js";
+import {NetworkObservationStore, neighborsFromLqiTable} from "./network-observations.js";
 import {OperationDispatcher, OperationSupersededError, parseDispatcherOptions, type DispatcherStatus} from "./operation-dispatcher.js";
 import type {
   DeviceInfo,
@@ -251,6 +251,12 @@ export class ZigbeeService {
     for (const parent of nodes.filter((device) => device.type === "Coordinator" || device.type === "Router")) {
       try {
         const table = await parent.lqi();
+        if (parent.type === "Coordinator") await this.#network?.observeAddress(parent.ieeeAddr, "coordinator", parent.networkAddress);
+        await this.#network?.observeTopology(parent.ieeeAddr, {
+          neighbors: neighborsFromLqiTable(table, (address) => byAddress.get(address)?.ieeeAddr),
+          neighborsObservedAt: new Date().toISOString(),
+          neighborTableError: undefined,
+        });
         for (const entry of table) {
           if (entry.relationship !== 1) continue;
           const child = byAddress.get(entry.nwkAddress);
@@ -260,7 +266,7 @@ export class ZigbeeService {
           parentCandidates.set(child.ieeeAddr, candidates);
         }
       } catch (error) {
-        if (parent.type !== "Coordinator") await this.#network?.observeTopology(parent.ieeeAddr, {topologyError: error instanceof Error ? error.message : String(error)});
+        await this.#network?.observeTopology(parent.ieeeAddr, {neighborTableError: error instanceof Error ? error.message : String(error)});
       }
     }
     for (const node of nodes.filter((device) => device.type !== "Coordinator")) {

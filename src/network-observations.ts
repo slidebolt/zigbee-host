@@ -1,6 +1,24 @@
 import {mkdir, readFile, rename, writeFile} from "node:fs/promises";
 import path from "node:path";
-import type {DeviceNetworkObservation, DeviceReachability} from "./types.js";
+import type {DeviceNetworkObservation, DeviceReachability, NetworkNeighbor} from "./types.js";
+
+const DEVICE_TYPES: NetworkNeighbor["deviceType"][] = ["coordinator", "router", "end_device", "unknown"];
+const RELATIONSHIPS: NetworkNeighbor["relationship"][] = ["parent", "child", "sibling", "none", "previous_child"];
+
+/** Turns a raw ZDO LQI table into neighbor records, naming each neighbor by IEEE address when it is known. */
+export function neighborsFromLqiTable(
+  table: ReadonlyArray<{nwkAddress: number; deviceType: number; relationship: number; lqi: number; depth: number}>,
+  idForAddress: (address: number) => string | undefined,
+): NetworkNeighbor[] {
+  return table.map((entry) => ({
+    id: idForAddress(entry.nwkAddress) ?? `0x${entry.nwkAddress.toString(16).padStart(4, "0")}`,
+    address: entry.nwkAddress,
+    deviceType: DEVICE_TYPES[entry.deviceType] ?? "unknown",
+    relationship: RELATIONSHIPS[entry.relationship] ?? "unknown",
+    linkQuality: entry.lqi,
+    depth: entry.depth,
+  })).sort((a, b) => b.linkQuality - a.linkQuality);
+}
 
 export class NetworkObservationStore {
   readonly #file: string;
