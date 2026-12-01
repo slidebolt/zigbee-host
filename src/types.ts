@@ -197,6 +197,8 @@ export interface CoordinatorStartInfo {
   extendedPanID: string;
   channel: number;
   nwkUpdateID: number;
+  /** Radio power in dBm set from ZIGBEE_TRANSMIT_POWER, when configured. */
+  transmitPower?: number;
 }
 
 export type StateOrigin = "device" | "read-response" | "optimistic";

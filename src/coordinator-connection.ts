@@ -1,6 +1,6 @@
 import type {Events, Models} from "zigbee-herdsman";
 import {Controller} from "zigbee-herdsman";
-import {loadOrCreateNetwork, runtimePaths} from "./config.js";
+import {loadOrCreateNetwork, runtimePaths, transmitPowerFromEnv} from "./config.js";
 import {probePort} from "./probe.js";
 import type {CoordinatorStartInfo, ProbeResult, RuntimePaths} from "./types.js";
 
@@ -70,13 +70,14 @@ export class EmberCoordinatorConnection implements CoordinatorConnection {
     this.#output("adapter_found", probe);
 
     const {network, created} = await loadOrCreateNetwork(this.#paths);
+    const transmitPower = transmitPowerFromEnv();
     const controller = new Controller({
       network: {...network, networkKeyDistribute: false},
       serialPort: {path: this.#port, adapter: "ember", baudRate: 115200, rtscts: false},
       databasePath: this.#paths.database,
       databaseBackupPath: this.#paths.databaseBackup,
       backupPath: this.#paths.coordinatorBackup,
-      adapter: {disableLED: false},
+      adapter: {disableLED: false, ...(transmitPower === undefined ? {} : {transmitPower})},
       acceptJoiningDeviceHandler: async () => true,
     });
     this.#wireController(controller);
@@ -86,7 +87,7 @@ export class EmberCoordinatorConnection implements CoordinatorConnection {
       const parameters = await controller.getNetworkParameters();
       this.#controller = controller;
       this.#connected = true;
-      this.#startInfo = {result, createdNetworkConfig: created, firmware: probe.firmware, ...parameters};
+      this.#startInfo = {result, createdNetworkConfig: created, firmware: probe.firmware, ...parameters, ...(transmitPower === undefined ? {} : {transmitPower})};
       this.#output("coordinator_started", this.#startInfo);
       return this.#startInfo;
     } catch (error) {

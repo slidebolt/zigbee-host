@@ -6,6 +6,19 @@ import type {NetworkFile, RuntimePaths} from "./types.js";
 export const DEFAULT_PORT = process.env.ZIGBEE_PORT ?? "COM7";
 export const DEFAULT_CHANNEL = 20;
 
+/**
+ * Coordinator radio power in dBm from ZIGBEE_TRANSMIT_POWER, applied at every start.
+ * Unset keeps whatever the adapter already uses (5 dBm on a network formed by this host).
+ */
+export function transmitPowerFromEnv(value = process.env.ZIGBEE_TRANSMIT_POWER): number | undefined {
+  if (value === undefined || value.trim() === "") return undefined;
+  const power = Number(value);
+  if (!Number.isInteger(power) || power < -20 || power > 20) {
+    throw new Error(`ZIGBEE_TRANSMIT_POWER must be a whole number of dBm from -20 through 20, got '${value}'`);
+  }
+  return power;
+}
+
 export function runtimePaths(root = path.resolve(process.env.ZIGBEE_DATA_DIR ?? "data")): RuntimePaths {
   return {
     root,

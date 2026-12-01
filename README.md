@@ -41,6 +41,13 @@ startup with `ZIGBEE_MAX_IN_FLIGHT` (1–16) and
 through authenticated `GET /v1/dispatcher` and `PATCH /v1/dispatcher`; the
 effective dispatcher status is also included in `GET /v1/health`.
 
+## Radio power
+
+`ZIGBEE_TRANSMIT_POWER` sets the coordinator's transmit power in dBm (-20–20)
+every time the host starts. Unset, the adapter keeps its current power, which
+is 5 dBm on a network this host formed. Stay within your region's limit
+(about 10 dBm in the EU; 20 dBm is allowed in the US).
+
 ## Network observations
 
 Each device in the snapshot carries provider-neutral reachability and an
