@@ -17,6 +17,13 @@ export const OPENAPI_DOCUMENT = {
       requestBody: {required: true, content: {"application/json": {schema: {type: "object", required: ["property"], properties: {property: {type: "string"}, endpoint: {type: "string"}}}}}},
       responses: {"200": {description: "Device property read"}, "404": {$ref: "#/components/responses/problem"}},
     }},
+    "/v1/devices/{deviceId}/identify": {post: {
+      operationId: "identifyDevice",
+      description: "Ask the device to blink or pulse (ZCL Identify) so it can be found. Rejected with 422 when the device has no Identify cluster.",
+      parameters: [{$ref: "#/components/parameters/deviceId"}],
+      requestBody: {required: false, content: {"application/json": {schema: {type: "object", properties: {seconds: {type: "integer", minimum: 1, maximum: 300, default: 15}}}}}},
+      responses: {"200": {description: "Identify request delivered"}, "404": {$ref: "#/components/responses/problem"}, "422": {$ref: "#/components/responses/problem"}},
+    }},
     "/v1/devices/{deviceId}/components/{componentId}/commands": {post: {
       operationId: "submitComponentCommand",
       parameters: [{$ref: "#/components/parameters/deviceId"}, {name: "componentId", in: "path", required: true, schema: {type: "string"}}],

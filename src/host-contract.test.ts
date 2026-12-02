@@ -33,10 +33,12 @@ test("only the canonical device command routes are documented and implemented", 
   assert.ok(paths.includes("/v1/dispatcher"));
   assert.ok(paths.includes("/v1/devices/{deviceId}/components/{componentId}/commands"));
   assert.ok(paths.includes("/v1/pairing/start"));
+  assert.ok(paths.includes("/v1/devices/{deviceId}/identify"));
   assert.ok(!paths.includes("/v1/devices/{deviceId}/state"));
 
   const source = await readFile(new URL("./host-server.js", import.meta.url), "utf8");
   assert.ok(source.includes("componentCommandMatch"));
+  assert.ok(source.includes("deviceIdentifyMatch"));
   assert.ok(source.includes("event_cursor_expired"));
 });
 

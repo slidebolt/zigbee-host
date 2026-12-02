@@ -331,6 +331,31 @@ export class ZigbeeService {
     return this.#get(selector, property, endpointName, "background");
   }
 
+  /**
+   * Ask a device to identify itself (ZCL genIdentify.identify): most bulbs,
+   * plugs and router boards blink or pulse for `seconds`. Devices without the
+   * Identify cluster are rejected before anything is sent.
+   */
+  async identify(selector: string, seconds: number): Promise<{deviceId: string; endpoint: number; seconds: number}> {
+    const started = Date.now();
+    const {device} = await this.#findDevice(selector);
+    const endpoint = device.endpoints.find((candidate) => candidate.supportsInputCluster("genIdentify"));
+    if (!endpoint) throw new Error(`'${device.ieeeAddr}' does not expose identify`);
+    const context = {deviceId: device.ieeeAddr, endpoint: endpoint.ID, seconds};
+    this.#output("zigbee_service.identify.queued", context);
+    try {
+      await this.#dispatcher.run({deviceId: device.ieeeAddr, priority: "command"}, () =>
+        endpoint.command("genIdentify", "identify", {identifytime: seconds}, {disableDefaultResponse: false}));
+      this.#markReachable(device.ieeeAddr);
+      void this.#network?.observeOutboundSuccess(device.ieeeAddr);
+    } catch (error) {
+      this.#output("zigbee_service.identify.failed", {...context, durationMs: Date.now() - started, error: error instanceof Error ? error.message : String(error)});
+      throw this.#operationError(device.ieeeAddr, "send", error);
+    }
+    this.#output("zigbee_service.identify.done", {...context, durationMs: Date.now() - started});
+    return context;
+  }
+
   dispatcherStatus(): DispatcherStatus {
     return this.#dispatcher.status();
   }

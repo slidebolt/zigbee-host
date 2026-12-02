@@ -66,3 +66,8 @@ token.
 The authenticated `POST /v1/network/refresh` operation asks the host to refresh
 neighbor-table evidence. It is an internal plugin-host operation; Slidebolt
 clients use the generic coordinator button entity instead.
+
+`POST /v1/devices/{deviceId}/identify` with an optional `{"seconds": 1-300}`
+(default 15) sends a ZCL Identify request so the device blinks or pulses and can
+be found. Devices without the Identify cluster get a 422. Whether a device shows
+anything depends on its firmware; delivery is confirmed, the blink is not.

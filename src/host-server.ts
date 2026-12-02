@@ -487,7 +487,17 @@ export class ZigbeeHost {
         const deviceMatch = url.pathname.match(/^\/v1\/devices\/([^/]+)$/);
         const componentCommandMatch = url.pathname.match(/^\/v1\/devices\/([^/]+)\/components\/([^/]+)\/commands$/);
         const deviceReadMatch = url.pathname.match(/^\/v1\/devices\/([^/]+)\/read$/);
-        if (method === "POST" && deviceReadMatch) {
+        const deviceIdentifyMatch = url.pathname.match(/^\/v1\/devices\/([^/]+)\/identify$/);
+        if (method === "POST" && deviceIdentifyMatch) {
+          this.#requireAvailable();
+          const deviceId = this.#deviceId(deviceIdentifyMatch[1]!);
+          const payload = await body(request);
+          const seconds = payload.seconds === undefined ? 15 : Number(payload.seconds);
+          if (!Number.isInteger(seconds) || seconds < 1 || seconds > 300) throw new HttpError(400, "invalid_identify_seconds", "seconds must be an integer from 1 through 300");
+          const result = await this.#manager!.gateway.identify(deviceId, seconds);
+          this.#hub?.emit("identify_result", result, requestId, "command");
+          json(response, 200, {...result, requestId});
+        } else if (method === "POST" && deviceReadMatch) {
           this.#requireAvailable();
           const deviceId = this.#deviceId(deviceReadMatch[1]!);
           const payload = await body(request);
