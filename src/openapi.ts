@@ -27,7 +27,7 @@ export const OPENAPI_DOCUMENT = {
     "/v1/devices/{deviceId}/components/{componentId}/commands": {post: {
       operationId: "submitComponentCommand",
       parameters: [{$ref: "#/components/parameters/deviceId"}, {name: "componentId", in: "path", required: true, schema: {type: "string"}}],
-      requestBody: {required: true, content: {"application/json": {schema: {type: "object", required: ["action"], properties: {action: {type: "string"}, parameters: {type: "object"}, requestId: {type: "string"}, observationTimeoutMs: {type: "integer"}, observationMode: {type: "string", enum: ["readback", "passive"]}}}}}},
+      requestBody: {required: true, content: {"application/json": {schema: {type: "object", required: ["action"], properties: {action: {type: "string"}, parameters: {type: "object", description: "Action parameters. Light actions accept transition: fade time in milliseconds (0-6553500).", properties: {transition: {type: "integer", minimum: 0, maximum: 6553500}}}, requestId: {type: "string"}, observationTimeoutMs: {type: "integer"}, observationMode: {type: "string", enum: ["readback", "passive"]}}}}}},
       responses: {"202": {description: "Command queued"}, "404": {$ref: "#/components/responses/problem"}},
     }},
     "/v1/commands/{commandId}": {get: {operationId: "getCommand", parameters: [{name: "commandId", in: "path", required: true, schema: {type: "string"}}], responses: {"200": {description: "Command status"}}}},

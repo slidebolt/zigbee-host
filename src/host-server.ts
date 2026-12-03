@@ -15,6 +15,7 @@ import {ZigbeeOperationError} from "./zigbee-service.js";
 import type {ManagedZigbeeRuntime} from "./runtime-manager.js";
 import type {ApiDevice, ApiDeviceSummary, DeviceCapability, DeviceInfo, ObservationMode, ProbeResult} from "./types.js";
 import {commandValues, normalizeDevice, statePatchForComponent} from "./component-model.js";
+import {isTransitionMs, MAX_TRANSITION_MS} from "./command-engine.js";
 
 interface Operation {
   id: string;
@@ -524,9 +525,12 @@ export class ZigbeeHost {
           if (!Number.isInteger(timeout) || timeout < 1_000 || timeout > 300_000) throw new HttpError(400, "invalid_observation_timeout", "observationTimeoutMs must be an integer from 1000 through 300000");
           const observationMode = payload.observationMode === undefined ? "readback" : String(payload.observationMode);
           if (!["readback", "passive"].includes(observationMode)) throw new HttpError(400, "invalid_observation_mode", "observationMode must be 'readback' or 'passive'");
+          const transitionMs = parameters.transition === undefined || parameters.transition === null ? undefined : parameters.transition;
+          if (transitionMs !== undefined && !isTransitionMs(transitionMs)) throw new HttpError(400, "invalid_transition", `parameters.transition must be an integer from 0 through ${MAX_TRANSITION_MS} milliseconds`);
+          if (transitionMs !== undefined && component.kind !== "light") throw new HttpError(400, "invalid_transition", "parameters.transition is only supported for light components");
           const componentEndpoint = component.endpoint;
           const endpoints = componentEndpoint ? Object.fromEntries(Object.keys(values).map((property) => [property, componentEndpoint])) : undefined;
-          const command = await this.#manager!.commands.submit(deviceId, values, timeout, endpoints, observationMode as ObservationMode);
+          const command = await this.#manager!.commands.submit(deviceId, values, timeout, endpoints, observationMode as ObservationMode, transitionMs);
           const correlation = requestIDFromPayload;
           this.#commandRequestIds.set(command.id, correlation);
           response.setHeader("location", `/v1/commands/${command.id}`);

@@ -41,6 +41,15 @@ startup with `ZIGBEE_MAX_IN_FLIGHT` (1–16) and
 through authenticated `GET /v1/dispatcher` and `PATCH /v1/dispatcher`; the
 effective dispatcher status is also included in `GET /v1/health`.
 
+## Light fades
+
+Light actions (`turn_off`, `set_brightness`, `set_color_temp`, `set_rgb`,
+`set_hs`, `set_xy`) accept `parameters.transition`: the fade time in
+milliseconds (0–6553500). It is stored on the command and sent with every
+property the command sets as the ZCL transition time, in tenths of a second.
+Without it the bulb changes instantly. Whether a bulb fades smoothly is up to
+its firmware.
+
 ## Radio power
 
 `ZIGBEE_TRANSMIT_POWER` sets the coordinator's transmit power in dBm (-20–20)

@@ -235,6 +235,8 @@ export interface DeviceCommand {
   requested: Record<string, unknown>;
   endpoints?: Record<string, string>;
   observationMode?: ObservationMode;
+  /** Light fade time in milliseconds, sent with every property of this command. */
+  transitionMs?: number;
   expected?: Record<string, unknown>;
   results: Record<string, CommandPropertyResult>;
   timeline?: Record<string, string>;

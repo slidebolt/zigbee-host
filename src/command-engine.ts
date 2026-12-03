@@ -8,10 +8,16 @@ const POLL_DELAYS_MS = [100, 250, 500, 1_000, 2_000];
 const ACCESS_STATE = 0b001;
 const ACCESS_SET = 0b010;
 const ACCESS_GET = 0b100;
+/** ZCL transition time is a uint16 in tenths of a second. */
+export const MAX_TRANSITION_MS = 6_553_500;
+
+export function isTransitionMs(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_TRANSITION_MS;
+}
 
 export interface CommandDevicePort {
   getDevice(deviceId: string): Promise<DeviceInfo>;
-  set(deviceId: string, property: string, value: unknown, endpoint?: string, scheduling?: {operationId?: string; onDispatch?: () => void | Promise<void>}): Promise<SetResult>;
+  set(deviceId: string, property: string, value: unknown, endpoint?: string, scheduling?: {operationId?: string; onDispatch?: () => void | Promise<void>; transitionMs?: number}): Promise<SetResult>;
   get(deviceId: string, property: string, endpoint?: string): Promise<Record<string, unknown>>;
   subscribeState(subscriber: (event: StateEvent) => void): () => void;
   markPending(deviceId: string, commandId: string, values: Record<string, unknown>, requestedAt: string): Promise<void>;
@@ -58,11 +64,12 @@ export class DeviceCommandEngine {
     await Promise.allSettled([...this.#executions]);
   }
 
-  async submit(deviceId: string, requested: Record<string, unknown>, observationTimeoutMs = DEFAULT_TIMEOUT_MS, endpoints?: Record<string, string>, observationMode: ObservationMode = "readback"): Promise<DeviceCommand> {
+  async submit(deviceId: string, requested: Record<string, unknown>, observationTimeoutMs = DEFAULT_TIMEOUT_MS, endpoints?: Record<string, string>, observationMode: ObservationMode = "readback", transitionMs?: number): Promise<DeviceCommand> {
     if (!Number.isInteger(observationTimeoutMs) || observationTimeoutMs < 1_000 || observationTimeoutMs > 300_000) {
       throw new Error("observationTimeoutMs must be an integer from 1000 through 300000");
     }
     if (!["readback", "passive"].includes(observationMode)) throw new Error("observationMode must be 'readback' or 'passive'");
+    if (transitionMs !== undefined && !isTransitionMs(transitionMs)) throw new Error(`transition must be an integer from 0 through ${MAX_TRANSITION_MS} milliseconds`);
     const device = await this.#port.getDevice(deviceId);
     for (const property of Object.keys(requested)) {
       if (!device.exposes.some((expose) => expose.property === property && (endpoints?.[property] === undefined || expose.endpoint === endpoints[property]) && (expose.access & ACCESS_SET) !== 0)) {
@@ -77,6 +84,7 @@ export class DeviceCommandEngine {
       requested: structuredClone(requested),
       ...(endpoints && Object.keys(endpoints).length > 0 ? {endpoints: structuredClone(endpoints)} : {}),
       ...(observationMode === "readback" ? {} : {observationMode}),
+      ...(transitionMs === undefined ? {} : {transitionMs}),
       results: {},
       observationTimeoutMs,
       createdAt: now,
@@ -134,6 +142,7 @@ export class DeviceCommandEngine {
         try {
           const sent: SetResult = await this.#port.set(command.deviceId, property, requested, endpoint, {
             operationId: command.id,
+            transitionMs: command.transitionMs,
             onDispatch: async () => {
               await this.#transition(command, "sending", {sendingAt: new Date().toISOString()});
               this.#output("command.physical_send.start", {

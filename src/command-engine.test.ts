@@ -22,6 +22,7 @@ function device(access = 7): DeviceInfo {
 class FakePort implements CommandDevicePort {
   readonly subscribers = new Set<(event: StateEvent) => void>();
   readonly sent: unknown[] = [];
+  readonly transitions: (number | undefined)[] = [];
   readonly pending = new Map<string, Record<string, unknown>>();
   access = 7;
   readValue: unknown = FOLLOW_REQUEST;
@@ -33,7 +34,8 @@ class FakePort implements CommandDevicePort {
   #sendTail: Promise<void> = Promise.resolve();
 
   async getDevice(): Promise<DeviceInfo> { return device(this.access); }
-  async set(_deviceId: string, property: string, value: unknown, _endpoint?: string, scheduling?: {onDispatch?: () => void | Promise<void>}) {
+  async set(_deviceId: string, property: string, value: unknown, _endpoint?: string, scheduling?: {onDispatch?: () => void | Promise<void>; transitionMs?: number}) {
+    this.transitions.push(scheduling?.transitionMs);
     let resolve!: (value: {state: Record<string, unknown>; expected: Record<string, unknown>}) => void;
     let reject!: (reason: unknown) => void;
     const result = new Promise<{state: Record<string, unknown>; expected: Record<string, unknown>}>((done, failed) => { resolve = done; reject = failed; });
@@ -315,4 +317,27 @@ test("comparison is schema-aware for numeric steps and nested values", () => {
   assert.equal(valueMatches(20.24, 20, 0.5), true);
   assert.equal(valueMatches(20.3, 20, 0.5), false);
   assert.equal(valueMatches({position: 50, ignored: true}, {position: 50}), true);
+});
+
+test("a light fade is stored on the command and sent with every property", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "zigbee-command-transition-"));
+  try {
+    const port = new FakePort();
+    const engine = new DeviceCommandEngine({port, storeFile: path.join(root, "commands.json")});
+    await engine.start();
+    const queued = await engine.submit(ieeeAddress, {state: "ON", brightness: 90}, 1_000, undefined, "readback", 1_500);
+    assert.equal(queued.transitionMs, 1_500);
+    await terminal(engine, queued.id);
+    assert.deepEqual(port.transitions, [1_500, 1_500]);
+
+    const plain = await engine.submit(ieeeAddress, {brightness: 20}, 1_000);
+    await terminal(engine, plain.id);
+    assert.equal(plain.transitionMs, undefined);
+    assert.equal(port.transitions.at(-1), undefined, "no fade unless one is requested");
+
+    await assert.rejects(engine.submit(ieeeAddress, {brightness: 20}, 1_000, undefined, "readback", 1.5), /transition must be an integer/);
+    await assert.rejects(engine.submit(ieeeAddress, {brightness: 20}, 1_000, undefined, "readback", 6_553_600), /transition must be an integer/);
+  } finally {
+    await rm(root, {recursive: true, force: true});
+  }
 });

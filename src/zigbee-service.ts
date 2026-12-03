@@ -33,6 +33,13 @@ export interface ZigbeeServiceOptions {
 export interface SetSchedulingOptions {
   operationId?: string;
   onDispatch?: () => void | Promise<void>;
+  /** Light fade time in milliseconds; converters that support it send it as the ZCL transition time. */
+  transitionMs?: number;
+}
+
+/** The message a toZigbee converter sees: the property being set, plus the fade, which converters read from `transition` in seconds. */
+export function converterMessage(property: string, value: unknown, transitionMs?: number): Record<string, unknown> {
+  return {[property]: value, ...(transitionMs === undefined ? {} : {transition: transitionMs / 1000})};
 }
 
 export class ZigbeeOperationError extends Error {
@@ -309,7 +316,7 @@ export class ZigbeeService {
 
     const context = this.#operationContext(device, definition, property, endpoint, exposed.endpoint);
     this.#output("zigbee_service.set.queued", {...context, value, operationId: scheduling.operationId});
-    const meta = this.#toZigbeeMeta(device, definition, property, value, exposed.endpoint);
+    const meta = this.#toZigbeeMeta(device, definition, property, value, exposed.endpoint, scheduling.transitionMs);
     let result;
     try {
       result = await this.#dispatcher.run({
@@ -465,11 +472,11 @@ export class ZigbeeService {
     return endpoint;
   }
 
-  #toZigbeeMeta(device: Models.Device, definition: Definition, property: string, value: unknown, endpointName?: string): Tz.Meta {
+  #toZigbeeMeta(device: Models.Device, definition: Definition, property: string, value: unknown, endpointName?: string, transitionMs?: number): Tz.Meta {
     return {
       endpoint_name: endpointName,
       options: {},
-      message: {[property]: value},
+      message: converterMessage(property, value, transitionMs),
       device,
       state: this.#state.get(device.ieeeAddr),
       mapped: definition,
