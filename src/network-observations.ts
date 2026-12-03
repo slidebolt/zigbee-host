@@ -5,19 +5,44 @@ import type {DeviceNetworkObservation, DeviceReachability, NetworkNeighbor} from
 const DEVICE_TYPES: NetworkNeighbor["deviceType"][] = ["coordinator", "router", "end_device", "unknown"];
 const RELATIONSHIPS: NetworkNeighbor["relationship"][] = ["parent", "child", "sibling", "none", "previous_child"];
 
-/** Turns a raw ZDO LQI table into neighbor records, naming each neighbor by IEEE address when it is known. */
+const UNKNOWN_EUI64 = new Set(["0xffffffffffffffff", "0x0000000000000000"]);
+
+/** The neighbor's IEEE address as the reporting router gave it, or undefined when the router did not know it. */
+export function reportedIeee(eui64: string | undefined): string | undefined {
+  const ieee = eui64?.toLowerCase();
+  return ieee && /^0x[0-9a-f]{16}$/.test(ieee) && !UNKNOWN_EUI64.has(ieee) ? ieee : undefined;
+}
+
+/**
+ * Turns a raw ZDO LQI table into neighbor records. A neighbor is named by the
+ * IEEE address the router reports for it; the 16-bit address is only a fallback
+ * for routers that do not know the IEEE address, because 16-bit addresses change
+ * when a device rejoins and can then point at the wrong device.
+ *
+ * `hostAddressFor` returns the 16-bit address zigbee-host has stored for an IEEE
+ * address (undefined when the device is not known). When it differs from the
+ * address the router reports, the neighbor carries `hostAddress`: zigbee-host is
+ * sending to an address the device no longer uses.
+ */
 export function neighborsFromLqiTable(
-  table: ReadonlyArray<{nwkAddress: number; deviceType: number; relationship: number; lqi: number; depth: number}>,
+  table: ReadonlyArray<{eui64?: string; nwkAddress: number; deviceType: number; relationship: number; lqi: number; depth: number}>,
   idForAddress: (address: number) => string | undefined,
+  hostAddressFor: (ieee: string) => number | undefined = () => undefined,
 ): NetworkNeighbor[] {
-  return table.map((entry) => ({
-    id: idForAddress(entry.nwkAddress) ?? `0x${entry.nwkAddress.toString(16).padStart(4, "0")}`,
-    address: entry.nwkAddress,
-    deviceType: DEVICE_TYPES[entry.deviceType] ?? "unknown",
-    relationship: RELATIONSHIPS[entry.relationship] ?? "unknown",
-    linkQuality: entry.lqi,
-    depth: entry.depth,
-  })).sort((a, b) => b.linkQuality - a.linkQuality);
+  return table.map((entry): NetworkNeighbor => {
+    const ieee = reportedIeee(entry.eui64);
+    const hostAddress = ieee ? hostAddressFor(ieee) : undefined;
+    return {
+      id: ieee ?? idForAddress(entry.nwkAddress) ?? `0x${entry.nwkAddress.toString(16).padStart(4, "0")}`,
+      address: entry.nwkAddress,
+      deviceType: DEVICE_TYPES[entry.deviceType] ?? "unknown",
+      relationship: RELATIONSHIPS[entry.relationship] ?? "unknown",
+      linkQuality: entry.lqi,
+      depth: entry.depth,
+      ...(ieee && hostAddress === undefined ? {unknownDevice: true} : {}),
+      ...(hostAddress !== undefined && hostAddress !== entry.nwkAddress ? {hostAddress} : {}),
+    };
+  }).sort((a, b) => b.linkQuality - a.linkQuality);
 }
 
 export class NetworkObservationStore {

@@ -5,7 +5,7 @@ import type {CoordinatorConnection, CoordinatorEvent} from "./coordinator-connec
 import {flattenExposes} from "./device-utils.js";
 import {StateStore, type DeviceState, type DeviceStateSnapshot} from "./state-store.js";
 import {ReachabilityTracker} from "./reachability.js";
-import {NetworkObservationStore, neighborsFromLqiTable} from "./network-observations.js";
+import {NetworkObservationStore, neighborsFromLqiTable, reportedIeee} from "./network-observations.js";
 import {OperationDispatcher, OperationSupersededError, parseDispatcherOptions, type DispatcherStatus} from "./operation-dispatcher.js";
 import type {
   DeviceInfo,
@@ -247,19 +247,39 @@ export class ZigbeeService {
     this.#lastTopologyRefresh = Date.now();
     const nodes = this.#connection.devices();
     const byAddress = new Map(nodes.map((device) => [device.networkAddress, device]));
+    const byIeee = new Map(nodes.map((device) => [device.ieeeAddr.toLowerCase(), device]));
+    // Prefer the IEEE address the router reports: a 16-bit address can be stale or reused.
+    const neighborDevice = (entry: {eui64?: string; nwkAddress: number}) => {
+      const ieee = reportedIeee(entry.eui64);
+      return ieee ? byIeee.get(ieee) : byAddress.get(entry.nwkAddress);
+    };
     const parentCandidates = new Map<string, Array<{parentId: string; depth: number; linkQuality: number}>>();
     for (const parent of nodes.filter((device) => device.type === "Coordinator" || device.type === "Router")) {
       try {
         const table = await parent.lqi();
         if (parent.type === "Coordinator") await this.#network?.observeAddress(parent.ieeeAddr, "coordinator", parent.networkAddress);
+        else {
+          // A router answering the neighbor-table request is proof of contact; plain
+          // routers rarely send anything unsolicited, so without this they read as
+          // "unknown" (or stale) while they are working.
+          this.#markReachable(parent.ieeeAddr);
+          await this.#network?.observeAddress(parent.ieeeAddr, "router", parent.networkAddress);
+          await this.#network?.observeOutboundSuccess(parent.ieeeAddr);
+        }
         await this.#network?.observeTopology(parent.ieeeAddr, {
-          neighbors: neighborsFromLqiTable(table, (address) => byAddress.get(address)?.ieeeAddr),
+          neighbors: neighborsFromLqiTable(table, (address) => byAddress.get(address)?.ieeeAddr, (ieee) => byIeee.get(ieee)?.networkAddress),
           neighborsObservedAt: new Date().toISOString(),
           neighborTableError: undefined,
         });
         for (const entry of table) {
+          const known = neighborDevice(entry);
+          if (known && known.networkAddress !== entry.nwkAddress) {
+            this.#output("network_address_mismatch", {deviceId: known.ieeeAddr, hostAddress: known.networkAddress, reportedAddress: entry.nwkAddress, reportedBy: parent.ieeeAddr});
+          } else if (!known && reportedIeee(entry.eui64)) {
+            this.#output("network_unknown_neighbor", {ieeeAddress: reportedIeee(entry.eui64), address: entry.nwkAddress, reportedBy: parent.ieeeAddr});
+          }
           if (entry.relationship !== 1) continue;
-          const child = byAddress.get(entry.nwkAddress);
+          const child = known;
           if (!child) continue;
           const candidates = parentCandidates.get(child.ieeeAddr) ?? [];
           candidates.push({parentId: parent.ieeeAddr, depth: entry.depth, linkQuality: entry.lqi});

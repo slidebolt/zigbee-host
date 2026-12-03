@@ -113,6 +113,8 @@ export function renderNarrative(event: HostEvent): string[] {
       const reachability = record(data.reachability);
       return [line(reachability.status === "unreachable" ? "WARN" : "INFO", `${String(data.deviceId)} is ${String(reachability.status)}`)];
     }
+    case "network_address_mismatch": return [line("WARN", `${String(data.deviceId)} is at network address ${hex16(data.reportedAddress)} (reported by ${String(data.reportedBy)}), but zigbee-host has it at ${hex16(data.hostAddress)}`)];
+    case "network_unknown_neighbor": return [line("WARN", `${String(data.reportedBy)} lists ${String(data.ieeeAddress)} at ${hex16(data.address)}, which is not a device zigbee-host knows`)];
     case "command_wait_progress": return [line("WAIT", `Waiting for device confirmation (${String(data.elapsedSeconds)}s elapsed)`)];
     case "state": return [line("INFO", data.origin === "optimistic" ? `Expected state for ${String(data.device)}: ${JSON.stringify(data.payload)}` : `State from ${String(data.device)} via ${String(data.origin)}: ${JSON.stringify(data.payload)}`)];
     case "host_started": return [line("OK", `Local Zigbee host ready at http://${String(data.address)}:${String(data.port)}`)];
@@ -147,6 +149,10 @@ export function renderNarrative(event: HostEvent): string[] {
     case "error": return [line("ERROR", `${String(data.context ?? "operation")}: ${String(data.message)}`)];
     default: return [line("INFO", `${event.type}: ${JSON.stringify(redactLogSecrets(event.data))}`)];
   }
+}
+
+function hex16(value: unknown): string {
+  return typeof value === "number" ? `0x${value.toString(16).padStart(4, "0")}` : String(value);
 }
 
 export class HostEventHub {

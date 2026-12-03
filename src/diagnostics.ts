@@ -31,6 +31,8 @@ const DIAGNOSTIC_EVENT_TYPES = new Set([
   "device_configuration_failed",
   "device_left",
   "device_reachability",
+  "network_address_mismatch",
+  "network_unknown_neighbor",
   "state",
   "zigbee_diag.snapshot",
   "zigbee_service.get.start",

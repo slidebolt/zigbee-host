@@ -67,6 +67,15 @@ The authenticated `POST /v1/network/refresh` operation asks the host to refresh
 neighbor-table evidence. It is an internal plugin-host operation; Slidebolt
 clients use the generic coordinator button entity instead.
 
+Neighbors are named by the IEEE address each router reports, not by their
+16-bit network address, which changes when a device rejoins. A router that
+answers the scan counts as reachable. When a router reports a known device at a
+different network address than the host has stored, the neighbor carries
+`hostAddress` and the host logs `network_address_mismatch`: commands to that
+device are going to an address it no longer uses. A reported IEEE address the
+host does not know is marked `unknownDevice` and logged as
+`network_unknown_neighbor`.
+
 `POST /v1/devices/{deviceId}/identify` with an optional `{"seconds": 1-300}`
 (default 15) sends a ZCL Identify request so the device blinks or pulses and can
 be found. Devices without the Identify cluster get a 422. Whether a device shows

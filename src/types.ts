@@ -71,13 +71,18 @@ export interface DeviceNetworkObservation {
 }
 
 export interface NetworkNeighbor {
-  /** IEEE address, or the 16-bit address as 0xNNNN when the neighbor is not a known device. */
+  /** IEEE address as the router reports it; the 16-bit address as 0xNNNN only when the router did not report one and no known device has it. */
   id: string;
+  /** 16-bit address the router reports for this neighbor. */
   address: number;
   deviceType: "coordinator" | "router" | "end_device" | "unknown";
   relationship: "parent" | "child" | "sibling" | "none" | "previous_child" | "unknown";
   linkQuality: number;
   depth: number;
+  /** The router reported an IEEE address that is not a device zigbee-host knows. */
+  unknownDevice?: true;
+  /** The 16-bit address zigbee-host has stored for this device, present only when it differs from `address` (a stale address). */
+  hostAddress?: number;
 }
 
 export interface ExposedProperty {
