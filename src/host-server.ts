@@ -10,10 +10,11 @@ import {OPENAPI_DOCUMENT} from "./openapi.js";
 import {CommandStore} from "./command-store.js";
 import {StateStore} from "./state-store.js";
 import {DeviceCatalog} from "./device-catalog.js";
+import {NetworkObservationGate} from "./network-observation-gate.js";
 import type {LocatedAdapter} from "./adapter-locator.js";
 import {ZigbeeOperationError} from "./zigbee-service.js";
 import type {ManagedZigbeeRuntime} from "./runtime-manager.js";
-import type {ApiDevice, ApiDeviceSummary, DeviceCapability, DeviceInfo, ObservationMode, ProbeResult} from "./types.js";
+import type {ApiDevice, ApiDeviceSummary, DeviceCapability, DeviceInfo, DeviceNetworkObservation, ObservationMode, ProbeResult} from "./types.js";
 import {commandValues, normalizeDevice, statePatchForComponent} from "./component-model.js";
 import {isTransitionMs, MAX_TRANSITION_MS} from "./command-engine.js";
 
@@ -120,6 +121,7 @@ export class ZigbeeHost {
   readonly #operations = new Map<string, Operation>();
   readonly #operationAborts = new Map<string, AbortController>();
   readonly #commandRequestIds = new Map<string, string>();
+  readonly #networkGate = new NetworkObservationGate();
   readonly #sockets = new Set<Socket>();
   #hub?: HostEventHub;
   readonly #runtimeFactory: ZigbeeHostOptions["runtimeFactory"];
@@ -227,6 +229,13 @@ export class ZigbeeHost {
           console.log(JSON.stringify({time: new Date().toISOString(), binary: "zigbee-host", msg: `zigbee-host: lifecycle phase=${type}`, ...record}));
         }
         this.#hub?.emit(type, data, requestId);
+        if (type === "device_network_observation") {
+          // Sent for every inbound message; only pass it on (full device.upserted
+          // and catalog refresh) when the gate says it is news.
+          const record = data && typeof data === "object" ? data as {deviceId?: unknown; network?: DeviceNetworkObservation} : {};
+          if (!this.#networkGate.shouldEmit(String(record.deviceId ?? ""), record.network)) return;
+        }
+        if (type === "device_left") this.#networkGate.forget(String((data as Record<string, unknown>)?.ieeeAddress ?? ""));
         void this.#publishIntegrationEvent(type, data, requestId, manager);
         if (type === "devices" && Array.isArray(data)) void this.#catalog?.replace(data as DeviceInfo[]).catch(() => undefined);
         if (type === "network_diagnostics") {
